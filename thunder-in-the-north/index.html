@@ -73,28 +73,29 @@ const SH=[
  [96.2,[161,19,2,0,5,-2,49],[160,18.8,2,0,5,-2,49]],
  [DUR+1]];
 const kick=(t,a,k,g)=>t>=a?g*exp(-(t-a)*k):0;
-const shake=t=>.03+(.08+.2*beatPulse(t))*loud(t)+kick(t,A4,3.5,.7)+kick(t,L_TH2,4,.35)+kick(t,A6,3.5,.55);
+const shake=t=>kick(t,A4,5.5,.14)+kick(t,L_LIGHT,6,.10)+kick(t,A6,5.5,.12);
+const smax=(a,b,k)=>{const h=max(k-abs(a-b),0)/k;return max(a,b)+h*h*k*.25};
 const _m=new T.Matrix4(),_f=V(),_r=V(),_u=V(),_p=V();
 function camRig(t,asp){
  let k=0;while(k<SH.length-2&&SH[k+1][0]<=t)k++;
- const [t0,A,B]=SH[k],u=cl((t-t0)/(SH[k+1][0]-t0)),e=mix(u,u*u*(3-2*u),.65);
+ const [t0,A,B]=SH[k],u=cl((t-t0)/(SH[k+1][0]-t0)),e=mix(u,u*u*(3-2*u),.8);
  let [th,r,h,ax,ay,az,fov]=A.map((a,i)=>mix(a,B[i],e));if(asp<1&&SH[k][3])th=mix(SH[k][3][0],SH[k][3][1],e);th*=PI/180;let lx=r*sin(th),lz=r*cos(th);
  const detail=k===2||k===3||k===8;
  if(asp<1){lx*=detail?1:1.04;lz*=1.16;h*=1.06;ax*=.8;fov=min(66,fov+10)}
- const s=shipState(t),c=cos(s.yaw),n=sin(s.yaw),eye=V(s.x+lx*c+lz*n,h+s.heave*.6,s.z-lx*n+lz*c),aim=V(s.x+ax*c+az*n,ay+s.heave*.5,s.z-ax*n+az*c);
+ const s=shipState(t),c=cos(s.yaw),n=sin(s.yaw),eye=V(s.x+lx*c+lz*n,h+s.heave*.22,s.z-lx*n+lz*c),aim=V(s.x+ax*c+az*n,ay+s.heave*.18,s.z-ax*n+az*c);
  shipMat(s,_m);const pts=LM.map(p=>p.clone().applyMatrix4(_m)),ctr=V(0,5.5,-.8).applyMatrix4(_m),L=.84;let tv=tan(fov*PI/360),tw=tv*asp;
  const need=(E,A)=>{_f.subVectors(A,E).normalize();_r.crossVectors(_f,Y).normalize();_u.crossVectors(_r,_f);let d=0;for(const p of pts){_p.subVectors(p,E);const z=_p.dot(_f);d=max(d,abs(_p.dot(_r))/(L*tw)-z,abs(_p.dot(_u))/(L*tv)-z)}return d};
- const blend=dm=>{let b=0;for(;b<1;b+=.125)if(need(eye,aim.clone().lerp(ctr,b))<=dm)break;aim.lerp(ctr,min(b,1))};
- if(!detail)blend(asp<1?10:5);const push=detail?0:need(eye,aim);eye.addScaledVector(_f,-push);eye.y=max(eye.y,waveH(eye.x,eye.z,t)+1.35);
+ const blend=dm=>{if(need(eye,aim)<=dm)return;let lo=0,hi=1;for(let j=0;j<10;j++){const m=(lo+hi)*.5;if(need(eye,aim.clone().lerp(ctr,m))<=dm)hi=m;else lo=m}aim.lerp(ctr,hi)};
+ if(!detail)blend(asp<1?10:5);const push=detail?0:need(eye,aim);eye.addScaledVector(_f,-push);eye.y=smax(eye.y,1.85*amp(t)+1.45,1.2);
  const wl=min(W(eye.z-3),W(eye.z),W(eye.z+3))-5.5;if(abs(eye.x)>wl)eye.x=Math.sign(eye.x)*wl;
  // Stay on the channel side. Radial pushes can eject the lens into a cliff.
  for(const [x,z,r] of [...STACKS,[ISLE.x,ISLE.z,11.5]]){
   const side=Math.sign(x),m=r+4.2,d=abs(eye.z-z);
   if(d<2*m){const limit=abs(x)-m+d*d/(2*m);eye.x=side*min(side*eye.x,limit)}
  }
- if(!detail){blend(0);while(fov<68&&need(eye,aim)>0){fov=min(68,fov+1);tv=tan(fov*PI/360);tw=tv*asp}}
- const sk=shake(t);eye.x+=sk*sin(t*97.3);eye.y+=sk*.7*sin(t*83.1+1);aim.x+=sk*.5*sin(t*71.7+2);aim.y+=sk*.5*sin(t*89.9);eye.y=max(eye.y,waveH(eye.x,eye.z,t)+1.3);
- eye.y=max(eye.y,1.78*amp(t)+.45);
+ if(!detail){blend(0);if(need(eye,aim)>0&&fov<68){let lo=fov,hi=68;for(let j=0;j<10;j++){const m=(lo+hi)*.5;tv=tan(m*PI/360);tw=tv*asp;if(need(eye,aim)<=0)hi=m;else lo=m}fov=hi;tv=tan(fov*PI/360);tw=tv*asp}}
+ const sk=shake(t);eye.x+=sk*sin(t*13.2);eye.y+=sk*.6*sin(t*11.1+1);aim.x+=sk*.35*sin(t*10.3+2);aim.y+=sk*.35*sin(t*12.7);
+ eye.y=smax(eye.y,1.85*amp(t)+1.45,.8);
  // Crane over the broadside as the orbit squeezes past the island.
  if(k===12||k===13||k===15){
   const crane=sin(PI*u)**2;
@@ -106,7 +107,7 @@ function camRig(t,asp){
    eye.y+=gap;
   }
  }
- return {eye,aim,fov,roll:s.roll*.6*(1-S(3,8,h)),s,push,shot:k}}
+ return {eye,aim,fov,roll:s.roll*.25*(1-S(3,8,h)),s,push,shot:k}}
 // ---------- lightning events from onsets + lyric anchors. k: 0 sky bolt, 1 colossal monolith strike, 3 twin framing bolts, 4 sheet lightning
 const EV=[],ev=(t,k,a=1,d=.34,lat=null)=>EV.push({t,k,a,d,lat,s:hf(t*7.13+k*1.9)});
 ONS.forEach((t,i)=>{const w=SW[i];
